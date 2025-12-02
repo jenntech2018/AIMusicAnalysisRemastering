@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <title>{{ track.audio_file.name|default:'Track' }} — Detail</title>
+
+  <style>
+    body {
+      background: radial-gradient(circle at top, #0a0f1f, #000);
+      color: #f1f1f1;
+      font-family: Inter, sans-serif;
+    }
+    .music-card {
+      background: rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    canvas {
+      width: 100% !important;
+      height: 200px !important;
+      display: block;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container mx-auto max-w-3xl py-10">
+
+  <h1 class="text-3xl font-bold text-cyan-300 mb-6">
+    TRACK DETAIL
+  </h1>
+
+  <!-- TRACK INFO -->
+  <div class="music-card">
+    <h2 class="text-lg font-semibold text-blue-300">Track Info</h2>
+    <ul class="mt-2 space-y-1">
+      <li>Status: <strong>{{ track.status }}</strong></li>
+      <li>Score: <strong>{{ score|floatformat:2 }}</strong></li>
+      <li>Duration: <strong>{{ track.analysis.duration|default:"N/A" }} sec</strong></li>
+    </ul>
+  </div>
+
+  <!-- AI FEEDBACK -->
+  <div class="music-card">
+    <h2 class="text-lg font-semibold text-blue-300">AI Feedback</h2>
+    <p class="mt-2">{{ ai_feedback|safe }}</p>
+  </div>
+
+ {% if track.audio_file %}
+    {% with src=track.audio_file.url %}
+
+    <div class="flex items-center gap-4 mb-4">
+        <button id="playPauseBtn"
+            class="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-xl">
+            ▶
+        </button>
+
+        <div class="flex-1">
+            <div id="progressContainer"
+                 class="w-full h-2 bg-gray-700 rounded-full cursor-pointer">
+            </div>
+        </div>
+    </div>
+
+    <audio id="audioPlayer" preload="metadata">
+        <source src="{{ src }}" type="audio/mpeg">
+    </audio>
+
+    {% endwith %}
+{% else %}
+    <p class="text-gray-400">No audio file available for this track.</p>
+{% endif %}
+
+  <!-- REALTIME WAVEFORM -->
+  {% if track.master_file %}
+  <div class="music-card">
+    <h2 class="text-lg font-semibold text-blue-300 mb-3">Realtime Waveform</h2>
+    <canvas id="realtimeWaveform"></canvas>
+  </div>
+  {% endif %}
+
+  <!-- RMS CHART -->
+  <div class="music-card">
+    <h2 class="text-lg font-semibold text-blue-300 mb-3">RMS Over Time</h2>
+    <canvas id="rmsChart"></canvas>
+  </div>
+
+  <!-- CENTROID CHART -->
+  <div class="music-card">
+    <h2 class="text-lg font-semibold text-blue-300 mb-3">Spectral Centroid</h2>
+    <canvas id="centroidChart"></canvas>
+  </div>
+
+</div>
+
+<!-- JSON DATA -->
+{{ waveform|json_script:"waveform-data" }}
+{{ rms|json_script:"rms-data" }}
+{{ spectral_centroid|json_script:"centroid-data" }}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ---- CHARTS ---- */
+  function createChart(id, data, label, color) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    new Chart(el.getContext("2d"), {
+      type: "line",
+      data: {
+        labels: data.map((_, i) => i),
+        datasets: [{ label, data, borderColor: color, borderWidth: 1, fill: false }]
+      },
+      options: { responsive: true, scales: { x: { display: false }, y: { beginAtZero: true } } }
+    });
+  }
+
+  createChart("rmsChart", JSON.parse(document.getElementById("rms-data").textContent || "[]"), "RMS", "green");
+  createChart("centroidChart", JSON.parse(document.getElementById("centroid-data").textContent || "[]"), "Centroid", "orange");
+
+  /* ---- AUDIO PLAYER ---- */
+  const audio = document.getElementById("audioPlayer");
+  if (!audio) return;
+
+  const btn = document.getElementById("playPauseBtn");
+  const progress = document.getElementById("progressBar");
+  const container = document.getElementById("progressContainer");
+  const cur = document.getElementById("currentTime");
+  const dur = document.getElementById("duration");
+
+  function fmt(t) {
+    const m = Math.floor(t/60), s = Math.floor(t%60).toString().padStart(2,"0");
+    return `${m}:${s}`;
+  }
+
+  btn.onclick = () => {
+    if (audio.paused) { audio.play(); btn.textContent = "⏸"; }
+    else { audio.pause(); btn.textContent = "▶"; }
+  };
+
+  audio.onloadedmetadata = () => dur.textContent = fmt(audio.duration);
+
+  audio.ontimeupdate = () => {
+    progress.style.width = (audio.currentTime / audio.duration) * 100 + "%";
+    cur.textContent = fmt(audio.currentTime);
+  };
+
+  container.onclick = e => {
+    const rect = container.getBoundingClientRect();
+    audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
+  };
+
+  /* ---- REALTIME WAVEFORM ---- */
+  const canvas = document.getElementById("realtimeWaveform");
+  if (!canvas) return;
+
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = audioCtx.createMediaElementSource(audio);
+  const an = audioCtx.createAnalyser();
+  src.connect(an);
+  an.connect(audioCtx.destination);
+
+  an.fftSize = 2048;
+  const buf = new Uint8Array(an.fftSize);
+  const ctx = canvas.getContext("2d");
+
+  function draw() {
+    requestAnimationFrame(draw);
+    an.getByteTimeDomainData(buf);
+
+    const w = canvas.width = canvas.clientWidth;
+    const h = canvas.height = canvas.clientHeight;
+
+    ctx.fillStyle = "#07101a";
+    ctx.fillRect(0,0,w,h);
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#00aaff";
+    ctx.beginPath();
+
+    const slice = w / buf.length;
+    let x = 0;
+
+    for (let i=0; i<buf.length; i++) {
+      const y = (buf[i] / 128.0) * h/2;
+      if (i === 0) ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+      x += slice;
+    }
+
+    ctx.lineTo(w, h/2);
+    ctx.stroke();
+  }
+  draw();
+});
+</script>
+
+</body>
+</html>

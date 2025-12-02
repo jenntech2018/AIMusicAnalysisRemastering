@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard</title>
+
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        h1 {
+            font-size: 200px
+        }
+        body {
+            background: radial-gradient(circle at top, #0a0f1f, #000);
+        }
+    </style>
+</head>
+
+<body class="text-gray-200 min-h-screen">
+
+    <!-- HEADER IMAGE -->
+    <div class="w-full h-48 rounded-xl mb-6 shadow-xl bg-cover bg-center" style="background-image:url('https://images.unsplash.com/photo-1528660892460-4c8174a1b0c1?auto=format&fit=crop&w=1500&q=80');">
+        <div>  
+        <h1 class="text-center text-4xl font-bold mb-8 text-lime-300 drop-shadow-lg" style="font-size:4rem; margin-top: 50px">AI Music Analysis / Remastering</h1>
+        </div>
+        <hr>
+    </div>
+
+    <div class="max-w-3xl mx-auto">
+
+        <!-- TITLE -->
+        <h1 class="text-center text-4xl font-bold mb-8 text-cyan-300 drop-shadow-lg">
+            Your Music Dashboard
+        </h1>
+
+        <!-- CARD -->
+        <div class="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-6 shadow-lg">
+
+            <!-- FORM -->
+            <form method="post" enctype="multipart/form-data" class="space-y-6">
+                {% csrf_token %}
+
+                <!-- FILE UPLOAD -->
+                <div>
+                    <label class="block mb-2 font-semibold">Upload Audio File</label>
+                    <input type="file" name="audio_file" id="audio_file"
+                           class="w-full p-3 rounded-lg bg-black/30 border border-white/20 focus:ring-2 focus:ring-cyan-400">
+                </div>
+      
+                <!-- SUBMIT BUTTON -->
+                <button type="submit"
+                        class="w-full py-3 rounded-lg bg-gradient-to-r from-blue-500 to-purple-600 
+                               font-bold text-white shadow-lg hover:opacity-85 hover:-translate-y-0.5 transition">
+                    Submit
+                </button>
+            </form>
+            {% if tracks %}
+<div class="mt-10 space-y-4">
+    {% for t in tracks %}
+        <div class="p-4 bg-white/10 rounded-xl border border-white/10">
+            <h2 class="text-xl font-bold">Track {{ t.id }}</h2>
+
+            <p>Status: <span class="font-semibold">{{ t.status }}</span></p>
+
+            {% if t.analysis %}
+                <p>RMS: {{ t.analysis.rms }}</p>
+                <p>Peak: {{ t.analysis.peak }}</p>
+                <p>Tempo: {{ t.analysis.tempo }}</p>
+                <a href="{% url 'track_detail' t.id %}" class="underline text-cyan-300">View Full Analysis</a>
+            {% endif %}
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+
+        </div>
+
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('audio_file');
+        const linkInput = document.getElementById('song_link');
+
+        fileInput.addEventListener("input", () => {
+            linkInput.disabled = Boolean(fileInput.value);
+        });
+
+        linkInput.addEventListener("input", () => {
+            fileInput.disabled = Boolean(linkInput.value);
+        });
+    </script>
+
+</body>
+</html>
