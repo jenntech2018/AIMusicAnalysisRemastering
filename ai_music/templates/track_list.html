@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>All Tracks</h2>
+
+{% for track in tracks %}
+  <div class="track">
+    <h3><a href="{% url 'track_detail' track.id %}">{{ track.title }}</a></h3>
+    <audio controls src="{{ track.audio_file.url }}"></audio>
+
+<button onclick="vote('{{ track.id }}', 1)">👍</button>
+    <button onclick="vote('{{ track.id }}', -1)">👎</button>
+    <span id="vote-count-{{ track.id }}">
+      {{ track.votes.aggregate_total }}
+    </span>
+  </div>
+{% empty %}
+  <p>No tracks uploaded yet.</p>
+{% endfor %}
+
+<script>
+function vote(trackId, value) {
+  fetch(`/vote/${trackId}/`, {
+    method: "POST",
+    headers: {
+      "X-CSRFToken": "{{ csrf_token }}",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ value })
+  })
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById(`vote-count-${trackId}`).innerText = data.vote_count;
+  });
+}
+</script>
+{% endblock %}

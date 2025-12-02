@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Upload a New Track</h2>
+
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <label for="title">Track Title:</label>
+  <input type="text" id="title" name="title" required>
+
+  <label for="audio_file">Audio File:</label>
+  <input type="file" id="audio_file" name="audio_file" accept="audio/*" required>
+
+  <button type="submit">Upload</button>
+</form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ track.title }}</h2>
+<audio controls src="{{ track.audio_file.url }}"></audio>
+
+{% if analysis %}
+  <div class="private-feedback">
+    <h3>Your AI Feedback</h3>
+    <p>{{ analysis.feedback }}</p>
+  </div>
+{% endif %}
+
+<div class="voting">
+<button onclick="vote('{{ track.id }}', 1)">👍</button>
+<button onclick="vote('{{ track.id }}', -1)">👎</button>
+  <span id="vote-count-{{ track.id }}">
+    {{ track.votes.aggregate_total }}
+  </span>
+</div>
+
+<script>
+function vote(trackId, value) {
+  fetch(`/vote/${trackId}/`, {
+    method: "POST",
+    headers: {
+      "X-CSRFToken": "{{ csrf_token }}",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ value })
+  })
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById(`vote-count-${trackId}`).innerText = data.vote_count;
+  });
+}
+</script>
+{% endblock %}
